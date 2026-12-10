@@ -32,7 +32,7 @@ managed() {
 }
 
 install_zivpn() (
-    local arch port password stage attempt
+    local arch asset port password stage attempt arch_script
     if managed; then
         systemctl daemon-reload && systemctl enable --now zivpn
         return
@@ -42,12 +42,14 @@ install_zivpn() (
         printf '%s\n' 'Ya existe una instalación de ZiVPN. Adminístrala con su instalador original.' >&2
         return 1
     fi
-    case "$(uname -m)" in
-        x86_64) arch=amd64 ;;
-        aarch64|arm64) arch=arm64 ;;
-        armv7l) arch=arm ;;
-        *) printf '%s\n' 'Arquitectura incompatible con ZiVPN.' >&2; return 1 ;;
-    esac
+    arch_script=$(dirname -- "${BASH_SOURCE[0]}")/../script/arch.sh
+    [[ -f "$arch_script" ]] || arch_script=/etc/SSHPlus/arch.sh
+    source "$arch_script" || return 1
+    arch=$(sshplus_arch) || return 1
+    asset=$(sshplus_zivpn_asset "$arch") || {
+        printf 'ZiVPN 1.4.9 no publica servidor para %s. Plataformas disponibles: amd64, arm64 y ARMv7.\n' "$arch" >&2
+        return 1
+    }
     read -r -p 'Puerto UDP [5667]: ' port || return
     port=${port:-5667}
     if [[ ! "$port" =~ ^[1-9][0-9]{0,4}$ ]] || (( port > 65535 )); then
@@ -64,7 +66,7 @@ install_zivpn() (
     stage=$(mktemp -d) || return
     trap 'rm -rf -- "$stage"' EXIT
     curl -fL --retry 3 --connect-timeout 15 \
-        "https://github.com/zahidbd2/udp-zivpn/releases/download/udp-zivpn_1.4.9/udp-zivpn-linux-$arch" \
+        "https://github.com/zahidbd2/udp-zivpn/releases/download/udp-zivpn_1.4.9/$asset" \
         -o "$stage/zivpn" || return
     password=$(openssl rand -hex 12) || return
     printf '%s\n' "$password" > "$stage/password.txt" || return

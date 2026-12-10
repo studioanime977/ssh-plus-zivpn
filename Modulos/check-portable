@@ -1,0 +1,45 @@
+#!/bin/bash
+# Contrato de CheckUser: nombre, conexiones, límite, fecha y días restantes.
+user=${1:-}
+action=${2:-}
+limit=1
+if [[ ! "$user" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,63}[$]?$ ]] ||
+    ! getent passwd "$user" >/dev/null ||
+    ! limit=$(awk -v name="$user" '$1 == name {print $2; found=1; exit} END {exit !found}' /root/usuarios.db 2>/dev/null); then
+    printf '%s\n' 'Not exist'
+    exit 0
+fi
+
+case "$action" in
+    1) printf '%s\n' "$user" ;;
+    2)
+        ssh=$(ps -u "$user" -o comm= 2>/dev/null | awk '$1 ~ /^(sshd|sshd-session|dropbear)$/ {n++} END {print n+0}')
+        vpn=0
+        if [[ -r /etc/openvpn/openvpn-status.log ]]; then
+            vpn=$(awk -F, -v name="$user" '
+                $1 == "CLIENT_LIST" && $2 == name {n++; next}
+                $1 == name && $2 ~ /:/ {n++}
+                END {print n+0}
+            ' /etc/openvpn/openvpn-status.log)
+        fi
+        printf '%s\n' "$((ssh + vpn))"
+        ;;
+    3)
+        [[ "$limit" =~ ^[0-9]+$ ]] || limit=1
+        printf '%s\n' "$limit"
+        ;;
+    4|5)
+        expires=$(getent shadow "$user" | awk -F: 'NR == 1 {print $8}')
+        if [[ ! "$expires" =~ ^[0-9]+$ || "$expires" == 0 ]]; then
+            printf '%s\n' 'Nunca'
+        elif [[ "$action" == 4 ]]; then
+            date -u -d "@$((10#$expires * 86400))" +%d/%m/%Y
+        else
+            today=$(date -u +%s)
+            days=$((10#$expires - today / 86400))
+            (( days >= 0 )) || days=0
+            printf '%s\n' "$days"
+        fi
+        ;;
+    *) exit 2 ;;
+esac

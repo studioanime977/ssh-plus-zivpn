@@ -40,20 +40,19 @@ else
 fi
 echo "The OS release is: $release"
 
+arch_script=$(dirname -- "${BASH_SOURCE[0]}")/../script/arch.sh
+[[ -f "$arch_script" ]] || arch_script=/etc/SSHPlus/arch.sh
+source "$arch_script" || exit 1
+panel_arch=$(sshplus_arch) || exit 1
+case "$panel_arch" in
+    amd64|386|arm64|armv5|armv6|armv7|loong64|mips|mips64|mips64le|mipsle|ppc64le|riscv64|s390x) ;;
+    *) printf 'El panel X-UI no publica binarios para %s.\n' "$panel_arch" >&2; exit 1 ;;
+esac
 arch() {
-    case "$(uname -m)" in
-        x86_64 | x64 | amd64) echo 'amd64' ;;
-        i*86 | x86) echo '386' ;;
-        armv8* | armv8 | arm64 | aarch64) echo 'arm64' ;;
-        armv7* | armv7 | arm) echo 'armv7' ;;
-        armv6* | armv6) echo 'armv6' ;;
-        armv5* | armv5) echo 'armv5' ;;
-        s390x) echo 's390x' ;;
-        *) echo -e "${green}Unsupported CPU architecture! ${plain}" && rm -f install.sh && exit 1 ;;
-    esac
+    printf '%s\n' "$panel_arch"
 }
 
-echo "arch: $(arch)"
+echo "arch: $panel_arch"
 
 check_glibc_version() {
     glibc_version=$(ldd --version | head -n1 | awk '{print $NF}')

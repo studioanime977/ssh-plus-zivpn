@@ -1,5 +1,27 @@
 #!/bin/bash
 clear
+gateway=/usr/local/bin/badvpn-udpgw
+if [[ ! -x "$gateway" && -x /bin/badvpn-udpgw ]] && /bin/badvpn-udpgw --help >/dev/null 2>&1; then
+    gateway=/bin/badvpn-udpgw
+fi
+start_gateway() {
+    local port="$1" attempt
+    if [[ -n "$(ss -H -ltn "sport = :$port")" ]]; then
+        printf 'El puerto TCP %s ya está ocupado.\n' "$port" >&2
+        return 1
+    fi
+    screen -dmS udpvpn "$gateway" --listen-addr "127.0.0.1:$port" \
+        --max-clients 9000 --max-connections-for-client 5 || return
+    for ((attempt=0; attempt<20; attempt++)); do
+        if ss -H -ltnp "sport = :$port" | grep -Fq '"badvpn-udpgw"'; then
+            return 0
+        fi
+        sleep 0.2
+    done
+    printf 'BadVPN no abrió el puerto TCP %s.\n' "$port" >&2
+    return 1
+}
+
 fun_badvpn() {
 echo -e "\033[1;37m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\033[0m"
     echo -e "\E[44;1;37m            ADMINISTRADOR BADVPN        \E[0m"
@@ -17,7 +39,7 @@ echo -e "\033[1;37m━━━━━━━━━━━━━━━━━━━━�
     echo -e "\033[1;31m[\033[1;36m0\033[1;31m] \033[1;37m• \033[1;37mVOLVER\033[0m"
     echo ""
     echo -ne "\033[1;32mQUE DESEA HACER \033[1;37m?\033[1;37m "
-    read resposta
+    read -r resposta || return 0
     if [[ "$resposta" = '1' ]]; then
         if ps x | grep -w udpvpn | grep -v grep 1>/dev/null 2>/dev/null; then
             clear
@@ -48,28 +70,24 @@ echo -e "\033[1;37m━━━━━━━━━━━━━━━━━━━━�
             clear
             echo -e "\033[1;32mINICIANDO BADVPN... \033[0m\n"
             fun_udpon () {
-                screen -dmS udpvpn /bin/badvpn-udpgw --listen-addr 127.0.0.1:7300 --max-clients 9000 --max-connections-for-client 5
+                start_gateway 7300 || return
                 [[ $(grep -wc "udpvpn" /etc/autostart) = '0' ]] && {
-                    echo -e "ps x | grep 'udpvpn' | grep -v 'grep' || screen -dmS udpvpn /bin/badvpn-udpgw --listen-addr 127.0.0.1:7300 --max-clients 9000 --max-connections-for-client 5 --client-socket-sndbuf 10000" >> /etc/autostart
+                    echo -e "ps x | grep 'udpvpn' | grep -v 'grep' || screen -dmS udpvpn $gateway --listen-addr 127.0.0.1:7300 --max-clients 9000 --max-connections-for-client 5 --client-socket-sndbuf 10000" >> /etc/autostart
                 } || {
                     sed -i '/udpvpn/d' /etc/autostart
-                    echo -e "ps x | grep 'udpvpn' | grep -v 'grep' || screen -dmS udpvpn /bin/badvpn-udpgw --listen-addr 127.0.0.1:7300 --max-clients 9000 --max-connections-for-client 5 --client-socket-sndbuf 10000" >> /etc/autostart
+                    echo -e "ps x | grep 'udpvpn' | grep -v 'grep' || screen -dmS udpvpn $gateway --listen-addr 127.0.0.1:7300 --max-clients 9000 --max-connections-for-client 5 --client-socket-sndbuf 10000" >> /etc/autostart
                 }
                 sleep 1
             }
-            inst_udp () {
-                [[ -e "/bin/badvpn-udpgw" ]] && {
-                    sleep 0.1
-                } || {
-                    cd $HOME
-                    wget https://www.dropbox.com/s/48b36clnxkkurlz/badvpn-udpgw -o /dev/null
-                    mv -f $HOME/badvpn-udpgw /bin/badvpn-udpgw
-                    chmod 777 /bin/badvpn-udpgw
-                }
-            }
+            if ! "$gateway" --help >/dev/null 2>&1; then
+                gateway=/usr/local/bin/badvpn-udpgw
+                if ! build-badvpn "$gateway"; then
+                    printf '%s\n' 'Falló la compilación de BadVPN para este equipo.' >&2
+                    return 1
+                fi
+            fi
             echo ""
-            inst_udp
-            fun_udpon
+            fun_udpon || return 1
             echo ""
             echo -e "\033[1;32mBADVPN ACTIVADO CON EXITO\033[1;37m"
             sleep 3
@@ -82,24 +100,15 @@ echo -e "\033[1;37m━━━━━━━━━━━━━━━━━━━━�
             echo -e "\E[44;1;37m            BADVPN             \E[0m"
             echo ""
             echo -ne "\033[1;32mQUE PUERTO DESEA UTILIZAR \033[1;37m?\033[1;37m: "
-            read porta
-            [[ -z "$porta" ]] && {
-                echo ""
-                echo -e "\033[1;31mPuerto Invalido!"
-                sleep 2
-                clear
-                menu
-            }
+            read -r porta || return 0
+            if [[ ! "$porta" =~ ^[1-9][0-9]{0,4}$ ]] || (( porta > 65535 )); then
+                printf '%s\n' 'Puerto inválido.' >&2
+                return 1
+            fi
             echo ""
             echo -e "\033[1;32mINICIANDO BADVPN EN PUERTO \033[1;31m$porta\033[1;37m"
             echo ""
-            fun_abrirptbad() {
-                sleep 1
-                screen -dmS udpvpn /bin/badvpn-udpgw --listen-addr 127.0.0.1:$porta --max-clients 9000 --max-connections-for-client 5
-                sleep 1
-		
-            }
-            fun_abrirptbad
+            start_gateway "$porta" || return 1
             echo ""
             echo -e "PORTA \033[1;32m$porta\033[1;37m ACTIVADA CON EXITO"
             sleep 2

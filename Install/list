@@ -4,6 +4,8 @@
 #====================================================
 project_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd) || exit 1
 modules="$project_dir/Modulos"
+source "$project_dir/script/arch.sh" || exit 1
+arch=$(sshplus_arch) || exit 1
 [[ -f "$modules/conexao" && -f "$modules/zipvpn.sh" ]] || exit 1
 
 if [[ "${1:-}" == --module-dir ]]; then
@@ -15,27 +17,38 @@ else
 fi
 
 install_modules() {
-    local commands="$1" data="$2" module
+    local commands="$1" data="$2" module source_file magic
     install -d "$commands" "$data" || return
     for module in "${_mdls[@]}"; do
         [[ -f "$modules/$module" ]] || {
             printf 'Falta el módulo %s en la copia local.\n' "$module" >&2
             return 1
         }
+        source_file="$modules/$module"
+        if [[ "$module" == check ]]; then
+            source_file="$modules/check-portable"
+        fi
+        magic=$(od -An -tx1 -N4 "$source_file")
+        if [[ "$magic" == ' 7f 45 4c 46' && "$arch" != amd64 ]]; then
+            # Los ELF heredados que acompañan esta versión son x86-64.
+            install -m 0755 "$modules/module-unavailable" "$commands/$module" || return
+            continue
+        fi
         case "$module" in
             *.py|ShellBot.sh|cabecalho|bot)
-                install -m 0755 "$modules/$module" "$data/$module" || return
+                install -m 0755 "$source_file" "$data/$module" || return
                 ;;
             *)
-                install -m 0755 "$modules/$module" "$commands/$module" || return
+                install -m 0755 "$source_file" "$commands/$module" || return
                 ;;
         esac
     done
     printf '#!/bin/bash\nexec /bin/menu "$@"\n' > "$commands/h" && chmod 0755 "$commands/h" || return
     install -m 0755 "$commands/check" "$commands/userscheck" || return
+    install -m 0644 "$project_dir/script/arch.sh" "$data/arch.sh" || return
     install -m 0644 "$modules/versao" "$commands/versao" || return
 }
-_mdls=("addhost" "ajuda" "alterarlimite" "alterarsenha" "tcptweaker.sh" "gltunnel" "utili" "multi" "apache2menu" "check" "chuser" "limit" "rps_cpu" "attscript" "badvpn" "badvpn2" "banner" "bashtop" "ddos" "blocksite" "blockt" "blockuser" "bot" "botssh" "conexao" "criarteste" "criarusuario" "delhost" "delscript" "detalhes" "dns-netflix.sh" "droplimiter" "expcleaner" "fr" "infousers" "inst-botteste" "initcheck" "instsqd" "limiter" "menu" "menub" "menub2" "menuudp" "mudardata" "mtuning" "onlineapp" "open.py" "otimizar" "painelv2ray" "proxy.py" "reiniciarservicos" "reiniciarsistema" "remover" "ssl.sh" "senharoot" "ShellBot.sh" "speedtest" "sshmonitor" "swapmemory" "trafegototal" "trojan-go" "uexpired" "userbackup" "verifatt" "verifbot" "v2raymanager" "webmin.sh" "websocket.sh" "wsproxy.py" "pkill.sh" "check.py" "checkuser.py" "instcheck.sh" "zipvpn.sh")
+_mdls=("addhost" "ajuda" "alterarlimite" "alterarsenha" "tcptweaker.sh" "gltunnel" "utili" "multi" "apache2menu" "check" "chuser" "limit" "rps_cpu" "attscript" "badvpn" "badvpn2" "banner" "bashtop" "ddos" "blocksite" "blockt" "blockuser" "bot" "botssh" "conexao" "criarteste" "criarusuario" "delhost" "delscript" "detalhes" "dns-netflix.sh" "droplimiter" "expcleaner" "fr" "infousers" "inst-botteste" "initcheck" "instsqd" "limiter" "menu" "menub" "menub2" "menuudp" "mudardata" "mtuning" "onlineapp" "open.py" "otimizar" "painelv2ray" "proxy.py" "reiniciarservicos" "reiniciarsistema" "remover" "ssl.sh" "senharoot" "ShellBot.sh" "speedtest" "sshmonitor" "swapmemory" "trafegototal" "trojan-go" "uexpired" "userbackup" "verifatt" "verifbot" "v2raymanager" "webmin.sh" "websocket.sh" "wsproxy.py" "pkill.sh" "check.py" "checkuser.py" "instcheck.sh" "zipvpn.sh" "build-badvpn")
 if [[ -n "$stage" ]]; then
     install_modules "$stage/bin" "$stage/etc/SSHPlus"
     exit $?

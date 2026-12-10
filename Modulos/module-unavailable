@@ -1,0 +1,7 @@
+#!/bin/bash
+source /etc/SSHPlus/arch.sh || exit 1
+printf '%s requiere el binario heredado amd64. Arquitectura actual: %s.\n' "${0##*/}" "$(sshplus_arch)" >&2
+if [[ -t 0 ]]; then
+    read -r -p 'Enter para volver al menú.' _
+fi
+exit 1

@@ -92,7 +92,8 @@ def c4g():
 def gl(username):
     if request.method == 'GET':
         try:
-            if username == "Not exist":
+            username = user_usuario(username)
+            if username in (None, "Not exist"):
                 user_info = {
                     "username": username,
                     "count_connection": None,
@@ -127,7 +128,7 @@ def anymod():
             username = data.get('username')
             deviceid = data.get('deviceid')
             user = user_usuario(username)
-            if user == "Not exist":
+            if user in (None, "Not exist"):
                 return jsonify({
                     "USER_ID": username,
                     "DEVICE": deviceid,
@@ -136,16 +137,18 @@ def anymod():
                     "uuid": "null"
                 })
             else:
-                online = user_conectados(user)
-                limite = user_limite(user)
+                online = int(user_conectados(user))
+                limite = int(user_limite(user))
                 device = "false" if online > limite else deviceid
                 is_active = "false" if online > limite else "true"
+                expiry_date = run_command(user, 4)
+                days = user_dias_restantes(user)
                 return jsonify({
                     "USER_ID": username,
                     "DEVICE": device,
                     "is_active": is_active,
-                    "expiration_date": format_date_for_anymod(run_command(user, 4)),
-                    "expiry": f"{user_dias_restantes(user)} dias.",
+                    "expiration_date": format_date_for_anymod(expiry_date) if expiry_date != "Nunca" else "Nunca",
+                    "expiry": f"{days} dias." if days != "Nunca" else "Nunca",
                     "uuid": "null"
                 })
         except Exception as e:

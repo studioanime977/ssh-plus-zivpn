@@ -1,0 +1,40 @@
+#!/bin/bash
+# Compilar solo el gateway UDP con el compilador nativo de la distribución.
+set -eu
+destination=${1:-/usr/local/bin/badvpn-udpgw}
+if [[ $# -gt 1 || "$destination" != /* ]]; then
+    printf '%s\n' 'Uso: build-badvpn [/ruta/absoluta/badvpn-udpgw]' >&2
+    exit 2
+fi
+if [[ ! -w "$(dirname -- "$destination")" ]]; then
+    printf 'No se puede escribir en %s.\n' "$destination" >&2
+    exit 1
+fi
+if ! command -v cmake >/dev/null || ! command -v cc >/dev/null || ! command -v make >/dev/null; then
+    apt-get install -y build-essential cmake
+fi
+commit=07268f02706e78e282e19641b5d1d41e8e89bf31
+build_dir=$(mktemp -d)
+temp_binary=
+cleanup() {
+    if [[ -n "$temp_binary" ]]; then
+        rm -- "$temp_binary"
+    fi
+    rm -r -- "$build_dir"
+}
+trap cleanup EXIT
+curl -fL --retry 3 --connect-timeout 15 "https://codeload.github.com/ambrop72/badvpn/tar.gz/$commit" -o "$build_dir/src.tar.gz"
+(
+    cd "$build_dir"
+    printf '%s  %s\n' 51123892bb85ae89869c8b962c90881d9fcd37374f7899b27f32be360ee22133 src.tar.gz | sha256sum -c
+    tar -xf src.tar.gz
+    mkdir build
+    cd build
+    cmake -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DBUILD_NOTHING_BY_DEFAULT=1 \
+        -DBUILD_UDPGW=1 "../badvpn-$commit"
+    cmake --build . -- -j2
+)
+temp_binary=$(mktemp "${destination}.XXXXXX")
+install -m 0755 "$build_dir/build/udpgw/badvpn-udpgw" "$temp_binary"
+mv -fT -- "$temp_binary" "$destination"
+temp_binary=

@@ -11,19 +11,20 @@ PORTS_FILE="$PROXY_DIR/ports.list"
 mkdir -p "$LOG_DIR"
 mkdir -p "$PROXY_DIR"
 
-# Detect architecture automatically
-ARCH=$(uname -m)
+# El repositorio incluye el servidor DragonX amd64.
+arch_script=$(dirname -- "${BASH_SOURCE[0]}")/../script/arch.sh
+[[ -f "$arch_script" ]] || arch_script=/etc/SSHPlus/arch.sh
+source "$arch_script" || exit 1
+ARCH=$(sshplus_arch) || exit 1
 case "$ARCH" in
-  x86_64|i386|i686)
-    BIN_NAME="dragon_go-x86"
-    ;;
-  aarch64|armv7l|armv6l|arm*)
-    BIN_NAME="dragon_go-ARM"
-    ;;
-  *)
-    echo "Unsupported architecture: $ARCH"
-    exit 1
-    ;;
+  amd64) BIN_NAME=dragon_go-x86 ;;
+  arm64|armv7)
+    BIN_NAME=dragon_go-ARM
+    if [[ ! -x "$PROXY_DIR/$BIN_NAME" ]]; then
+      printf 'DragonX requiere un ejecutable compatible con %s en %s.\n' "$ARCH" "$PROXY_DIR/$BIN_NAME" >&2
+      exit 1
+    fi ;;
+  *) printf 'DragonX no tiene un binario incluido para %s.\n' "$ARCH" >&2; exit 1 ;;
 esac
 
 # Function to create/update a systemd service
