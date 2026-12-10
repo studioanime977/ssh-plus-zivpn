@@ -2,18 +2,53 @@
 #====================================================
 #	@THEFATHER12
 #====================================================
-_lvk=$(wget -qO- https://raw.githubusercontent.com/thefather12/SSHPLUS/main/Modulos/versao)
+project_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd) || exit 1
+modules="$project_dir/Modulos"
+[[ -f "$modules/conexao" && -f "$modules/zipvpn.sh" ]] || exit 1
+
+if [[ "${1:-}" == --module-dir ]]; then
+    # Prueba o prepara el conjunto de módulos sin cambiar servicios del sistema.
+    [[ $# -eq 2 && -n "$2" ]] || exit 2
+    stage=$2
+else
+    stage=''
+fi
+
+install_modules() {
+    local commands="$1" data="$2" module
+    install -d "$commands" "$data" || return
+    for module in "${_mdls[@]}"; do
+        [[ -f "$modules/$module" ]] || {
+            printf 'Falta el módulo %s en la copia local.\n' "$module" >&2
+            return 1
+        }
+        case "$module" in
+            *.py|ShellBot.sh|cabecalho|bot)
+                install -m 0755 "$modules/$module" "$data/$module" || return
+                ;;
+            *)
+                install -m 0755 "$modules/$module" "$commands/$module" || return
+                ;;
+        esac
+    done
+    printf '#!/bin/bash\nexec /bin/menu "$@"\n' > "$commands/h" && chmod 0755 "$commands/h" || return
+    install -m 0755 "$commands/check" "$commands/userscheck" || return
+    install -m 0644 "$modules/versao" "$commands/versao" || return
+}
+_mdls=("addhost" "ajuda" "alterarlimite" "alterarsenha" "tcptweaker.sh" "gltunnel" "utili" "multi" "apache2menu" "check" "chuser" "limit" "rps_cpu" "attscript" "badvpn" "badvpn2" "banner" "bashtop" "ddos" "blocksite" "blockt" "blockuser" "bot" "botssh" "conexao" "criarteste" "criarusuario" "delhost" "delscript" "detalhes" "dns-netflix.sh" "droplimiter" "expcleaner" "fr" "infousers" "inst-botteste" "initcheck" "instsqd" "limiter" "menu" "menub" "menub2" "menuudp" "mudardata" "mtuning" "onlineapp" "open.py" "otimizar" "painelv2ray" "proxy.py" "reiniciarservicos" "reiniciarsistema" "remover" "ssl.sh" "senharoot" "ShellBot.sh" "speedtest" "sshmonitor" "swapmemory" "trafegototal" "trojan-go" "uexpired" "userbackup" "verifatt" "verifbot" "v2raymanager" "webmin.sh" "websocket.sh" "wsproxy.py" "pkill.sh" "check.py" "checkuser.py" "instcheck.sh" "zipvpn.sh")
+if [[ -n "$stage" ]]; then
+    install_modules "$stage/bin" "$stage/etc/SSHPlus"
+    exit $?
+fi
+
+[[ "$EUID" -eq 0 ]] || { echo 'Ejecuta el instalador como root.' >&2; exit 1; }
 IP=$(wget -qO- ipv4.icanhazip.com)
 IP2=$(wget -qO- http://whatismyip.akamai.com/)
 [[ "$IP" != "$IP2" ]] && ipdovps="$IP2" || ipdovps="$IP"
 echo -e "$ipdovps" >/etc/IP
-lst=$1 && lst1=$2 && lst2=$3 && key1=$4 && key2=crz
 echo -e "America/Sao_Paulo" >/etc/timezone
 ln -fs /usr/share/zoneinfo/America/Sao_Paulo /etc/localtime >/dev/null 2>&1
 dpkg-reconfigure --frontend noninteractive tzdata >/dev/null 2>&1
-[[ -z $lst1 ]] && {
-	rm -rf $_Ink/list >/dev/null 2>&1 && cat /dev/null >~/.bash_history && history -c && exit 0
-}
 [[ ! -d /etc/SSHPlus ]] && mkdir /etc/SSHPlus
 [[ ! -d /etc/SSHPlus/v2ray ]] && mkdir /etc/SSHPlus/v2ray
 [[ ! -d /etc/SSHPlus/senha ]] && mkdir /etc/SSHPlus/senha
@@ -28,21 +63,14 @@ dpkg-reconfigure --frontend noninteractive tzdata >/dev/null 2>&1
 [[ ! -d /etc/rec ]] && mkdir /etc/rec
 [[ ! -e /etc/bot/lista_ativos ]] && touch /etc/bot/lista_ativos
 [[ ! -e /etc/bot/lista_suspensos ]] && touch /etc/bot/lista_suspensos
-echo -e 'by: @KIRITO_SSH' >/usr/lib/sshplus && cat /usr/lib/sshplus >$lst2/licence && cat /usr/lib/sshplus > /etc/SSHPlus/.tmp/crazy
+install -m 0644 "$modules/licence" /usr/lib/licence &&
+    install -m 0644 "$modules/licence" /usr/lib/sshplus &&
+    install -m 0644 /usr/lib/sshplus /etc/rec/licence && install -m 0644 /usr/lib/sshplus /etc/SSHPlus/.tmp/crazy || exit 1
 netstat -nplt | grep -w 'apache2' | grep -w '80' && sed -i "s/Listen 80/Listen 81/g" /etc/apache2/ports.conf && service apache2 restart
 [[ "$(grep -o '#Port 22' /etc/ssh/sshd_config)" == "#Port 22" ]] && sed -i "s;#Port 22;Port 22;" /etc/ssh/sshd_config && service ssh restart
 grep -v "^PasswordAuthentication" /etc/ssh/sshd_config >/tmp/passlogin && mv /tmp/passlogin /etc/ssh/sshd_config
 echo "PasswordAuthentication yes" >>/etc/ssh/sshd_config
-_dir1='/bin'
-_dir2='/etc/SSHPlus'
-rm $_dir2/ShellBot.sh $_dir2/cabecalho $_dir2/open.py $_dir2/proxy.py $_dir2/wsproxy.py >/dev/null 2>&1
-_mdls=("addhost" "ajuda" "alterarlimite" "alterarsenha" "tcptweaker.sh" "gltunnel" "utili" "multi" "apache2menu" "check" "chuser" "limit" "rps_cpu" "attscript" "Autobackup" "backup_mail.sh" "badvpn" "badpro" "badpro1" "badvpn2" "banner" "bashtop" "ddos" "blocksite" "blockt" "blockuser" "bot" "botssh" "cabecalho" "conexao" "criarteste" "criarusuario" "delhost" "delscript" "detalhes" "dns-netflix.sh" "droplimiter" "expcleaner" "ban.sh" "fr" "infousers" "inst-botteste" "initcheck" "instsqd" "limiter" "menu" "menub" "menub2" "menuudp" "mudardata" "mtuning" "multi" "onlineapp" "open.py" "otimizar" "painelv2ray" "prissh" "prnet.sh" "proxy.py" "reiniciarservicos" "reiniciarsistema" "remover" "ssl.sh" "senharoot" "ShellBot.sh" "speedtest" "sshmonitor" "swapmemory" "trafegototal" "trojan-go" "uexpired" "userbackup" "verifatt" "verifbot" "v2raymanager" "webmin.sh" "websocket.sh" "wsproxy.py" "pkill.sh")
-for _arq in ${_mdls[@]}; do
-	[[ -e $_dir1/$_arq ]] && rm $_dir1/$_arq >/dev/null 2>&1
-	wget -c -P $_dir1 https://raw.githubusercontent.com/thefather12/SSHPLUS/main/Modulos/$_arq
-	chmod +x $_dir1/$_arq
-done
-mv $_dir1/cabecalho $_dir1/bot $_dir1/open.py $_dir1/proxy.py $_dir1/wsproxy.py $_dir2
+install_modules /bin /etc/SSHPlus || exit 1
 _arq_host="/etc/hosts"
 _host[0]="d1n212ccp6ldpw.cloudfront.net"
 _host[1]="dns.whatsapp.net"
@@ -56,34 +84,18 @@ for host in ${_host[@]}; do
 		sed -i "3i\127.0.0.1 $host" $_arq_host
 	fi
 done
-[[ ! -e /etc/autostart ]] && {
-	echo '#!/bin/bash
-clear
-#INICIO AUTOMATICO' >/etc/autostart
-	chmod +x /etc/autostart
-} || {
-	[[ $(ps x | grep "bot_plus" | grep -v grep | wc -l) != '0' ]] && wget -qO- https://raw.githubusercontent.com/thefather12/SSHPLUS/main/Modulos/ShellBot.sh
-	for proc in $(ps x | grep 'dmS' | grep -v 'grep' | awk {'print $1'}); do
-		screen -r -S "$proc" -X quit	
-done
-	screen -wipe >/dev/null
-	echo '#!/bin/bash
-clear
-#INICIO AUTOMATICO' >/etc/autostart
-	chmod +x /etc/autostart
-}
-crontab -r >/dev/null 2>&1
-(
-	crontab -l 2>/dev/null
-	echo "@daily /bin/verifatt"
-	echo "@reboot /etc/autostart"
-	echo "* * * * * /etc/autostart"
-	echo "0 */6 * * * /bin/uexpired"
-) | crontab -
-echo "$_lvk" | sed -n '1 p' | cut -d' ' -f2 >/bin/versao && cat /bin/versao >/home/sshplus
-wget https://github.com/thefather12/SSHPLUS/raw/main/Install/jq-linux64 >/dev/null 2>&1
-chmod +x jq-linux64 && mv jq-linux64 $(which jq)
+if [[ ! -e /etc/autostart ]]; then
+    printf '#!/bin/bash\n# Inicio automático SSH PLUS\n' > /etc/autostart
+    chmod +x /etc/autostart
+fi
+# Migrar las entradas proxy existentes y conservar las otras tareas del servidor.
+sed -i -E 's@(^|[[:space:]])python([[:space:]]+/etc/SSHPlus/(proxy|wsproxy|open)\.py)@\1python3\2@g' /etc/autostart
+{
+    crontab -l 2>/dev/null | awk '$0 != "@daily /bin/verifatt"'
+    printf '%s\n' '@reboot /etc/autostart' '* * * * * /etc/autostart' '0 */6 * * * /bin/uexpired'
+} | awk '!seen[$0]++' | crontab - || exit 1
+install -m 0644 "$modules/versao" /home/sshplus || exit 1
 service cron restart >/dev/null 2>&1
 service ssh restart >/dev/null 2>&1
 [[ -d /var/www/html/openvpn ]] && service apache2 restart >/dev/null 2>&1
-rm -rf $lst1/list >/dev/null 2>&1
+exit 0

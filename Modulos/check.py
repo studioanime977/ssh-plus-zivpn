@@ -1,61 +1,57 @@
-
-          
-
 from datetime import datetime
 
 from flask import Flask, jsonify, request
-import os
+import re
+import subprocess
+import sys
 import typing as t
 
 app = Flask(__name__)
-
-
+app.config["DATE_FORMAT"] = None
 
 
 def run_command(username: str, action: int) -> t.Optional[str]:
-    try:
-        command = f'check {username} {action}'
-        result = os.popen(command).readlines()
-        final = result[0].strip()
-        return final
-    except Exception as e:
-        print(f"Erro ao executar comando para {username}: {e}")
-        return None
-
+    if not isinstance(username, str) or not re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,63}[$]?', username):
+        return "Not exist" if action == 1 else None
+    result = subprocess.run(
+        ['/bin/check', username, str(action)],
+        stdout=subprocess.PIPE, universal_newlines=True, timeout=5, check=True,
+    )
+    lines = result.stdout.splitlines()
+    return lines[0].strip() if lines else None
 
 
 def user_usuario(username: str) -> t.Optional[str]:
     return run_command(username, 1)
 
 
-
 def user_conectados(username: str) -> t.Optional[str]:
     return run_command(username, 2)
-
 
 
 def user_limite(username: str) -> t.Optional[str]:
     return run_command(username, 3)
 
 
-
 def user_data(username: str) -> t.Optional[str]:
-    return run_command(username, 4)
-
+    value = run_command(username, 4)
+    date_format = app.config["DATE_FORMAT"]
+    if not value or not date_format:
+        return value
+    try:
+        return datetime.strptime(value, "%d/%m/%Y").strftime(date_format)
+    except ValueError:
+        return value
 
 
 def user_dias_restantes(username: str) -> t.Optional[str]:
     return run_command(username, 5)
 
 
-
 def format_date_for_anymod(date_string):
     date = datetime.strptime(date_string, "%d/%m/%Y")
     formatted_date = date.strftime("%Y-%m-%d-")
     return formatted_date
-
-
-          
 
 
 @app.route('/checkUser', methods=['POST', 'GET'])
@@ -65,7 +61,7 @@ def c4g():
             req_data = request.get_json()
             username = user_usuario(req_data.get("user"))
 
-            if username == "Not exist":
+            if username in (None, "Not exist"):
                 user_info = {
                     "username": username,
                     "count_connection": None,
@@ -90,7 +86,6 @@ def c4g():
             return 'Por favor, use o metodo de requisição correto ! \n\n Checkuser CONECTA4G'
         except Exception as e:
             return jsonify({'error': str(e)})
-
 
 
 @app.route('/gl/check/<username>', methods=['POST', 'GET'])
@@ -124,7 +119,6 @@ def gl(username):
             return jsonify({'error': str(e)})
 
 
-
 @app.route('/anymod', methods=['POST', 'GET'])
 def anymod():
     if request.method == 'POST':
@@ -150,7 +144,7 @@ def anymod():
                     "USER_ID": username,
                     "DEVICE": device,
                     "is_active": is_active,
-                    "expiration_date": format_date_for_anymod(user_data(user)),
+                    "expiration_date": format_date_for_anymod(run_command(user, 4)),
                     "expiry": f"{user_dias_restantes(user)} dias.",
                     "uuid": "null"
                 })
@@ -163,8 +157,8 @@ def anymod():
             return jsonify({'error': str(e)})
 
 
-
 if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=9999)
-
-          
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else 9999
+    if len(sys.argv) > 2:
+        app.config["DATE_FORMAT"] = {"1": "%Y/%m/%d", "2": "%d/%m/%Y"}[sys.argv[2]]
+    app.run(host='0.0.0.0', port=port)

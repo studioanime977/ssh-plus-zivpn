@@ -1,5 +1,4 @@
 #!/bin/bash
-clear
 #-------------------------------------------------------------------------------------------
 # SCRIP SHADOW PROJECT PRO
 # TELEGRAM: @THEFATHER12
@@ -12,7 +11,7 @@ SCOLOR='\033[0m'
 
 # - Verificar Ejecusion Como Root
 [[ "$EUID" -ne 0 ]] && {
-    echo -e "{RED}[x] ES NECESARIO EJECUTAR COMO USUARIO ROOT !{SCOLOR}"
+    echo -e "${RED}[x] ES NECESARIO EJECUTAR COMO USUARIO ROOT !${SCOLOR}"
     exit 1
 }
 
@@ -48,16 +47,19 @@ else
     exit 1
 fi
 
+# Instalar desde esta copia para conservar los módulos actualizados.
+project_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd) || exit 1
+if [[ ! -f "$project_dir/script/$arch/Plus" || ! -f "$project_dir/Install/list" ]]; then
+    printf '%s\n' 'Descarga el repositorio completo y ejecuta bash ssh-plus desde la copia local.' >&2
+    exit 1
+fi
+
 # - Actualizar Lista/Paquetes/Sistema
-dpkg --configure -a
-apt update -y && apt upgrade -y
-apt install unzip python3 -y
+dpkg --configure -a && apt-get update && apt-get install -y python3 || exit 1
 
 # - Deshabilita ipv6
 sysctl -w net.ipv6.conf.all.disable_ipv6=1 && sysctl -p
 echo 'net.ipv6.conf.all.disable_ipv6 = 1' > /etc/sysctl.d/70-disable-ipv6.conf
 sysctl -p -f /etc/sysctl.d/70-disable-ipv6.conf
 
-# - Ejeculta instalador
-[[ -e Plus ]] && rm Plus
-wget raw.githubusercontent.com/thefather12/SSHPLUS/main/script/${arch}/Plus && chmod 777 Plus && ./Plus
+exec bash "$project_dir/script/$arch/Plus"

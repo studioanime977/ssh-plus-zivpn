@@ -75,7 +75,7 @@ fun_initcheck() {
             fun_stopbad() {
                 screen -r -S "checkuser" -X quit
                 [[ $(grep -wc "check.py" /etc/autostart) != '0' ]] && {
-                    sed -i '/check.py/d' /etc/autostart
+                    sed -i '/screen -dmS checkuser python3 .*\/check\.py /d' /etc/autostart
                 }
                 sleep 1
                 screen -wipe >/dev/null
@@ -97,21 +97,22 @@ fun_initcheck() {
             # Solicitud de puerto
             echo -ne "\033[1;32m¿QUÉ PUERTO DESEA UTILIZAR \033[1;33m?\033[1;37m: " # ULTILIZAR -> UTILIZAR
             read porta # 'porta' (puerto)
-            [[ $porta != ?(+|-)+([0-9]) ]] && {
+            if [[ ! "$porta" =~ ^[1-9][0-9]{0,4}$ ]] || (( porta > 65535 )); then
                 echo ""
                 # Mensaje de puerto inválido
                 echo -e "\033[1;31m¡Puerto inválido!" # invalida -> inválido
                 sleep 3
                 clear
                 fun_initcheck
-            }
+                return
+            fi
             verif_ptrs $porta # Se mantiene el nombre de la función
             fun_check() {
                 screen -dmS checkuser python3 /etc/SSHPlus/check.py $porta 1
                 [[ $(grep -wc "check.py" /etc/autostart) = '0' ]] && {
                     echo -e "netstat -tlpn | grep -w $porta > /dev/null || {  screen -r -S 'ws' -X quit;  screen -dmS checkuser python3 /etc/SSHPlus/check.py $porta 1; }" >>/etc/autostart
                 } || {
-                    sed -i '/check.py/d' /etc/autostart
+                    sed -i '/screen -dmS checkuser python3 .*\/check\.py /d' /etc/autostart
                     echo -e "netstat -tlpn | grep -w $porta > /dev/null || {  screen -r -S 'ws' -X quit;  screen -dmS checkuser python3 /etc/SSHPlus/check.py $porta 1; }" >>/etc/autostart
                 }
                 sleep 1
@@ -122,7 +123,7 @@ fun_initcheck() {
                 [[ $(grep -wc "check.py" /etc/autostart) = '0' ]] && {
                     echo -e "netstat -tlpn | grep -w $porta > /dev/null || {  screen -r -S 'ws' -X quit;  screen -dmS checkuser python3 /etc/SSHPlus/check.py $porta 2; }" >>/etc/autostart
                 } || {
-                    sed -i '/check.py/d' /etc/autostart
+                    sed -i '/screen -dmS checkuser python3 .*\/check\.py /d' /etc/autostart
                     echo -e "netstat -tlpn | grep -w $porta > /dev/null || {  screen -r -S 'ws' -X quit;  screen -dmS checkuser python3 /etc/SSHPlus/check.py $porta 2; }" >>/etc/autostart
                 }
                 sleep 1
@@ -174,47 +175,9 @@ fun_initcheck() {
             echo ""
             fun_stopbad() {
                 screen -r -S "4gcheck" -X quit
-                [[ $(grep -wc "4gcheck.py" /etc/autostart) != '0' ]] && {
-                    sed -i '/4gcheck.py/d' /etc/autostart
-                }
-                sleep 1
-                screen -wipe >/dev/null
-            }
-            # Mensaje de desactivación
-            echo -e "\033[1;32mDESACTIVANDO EL CHECKUSER(CONECTA4G)\033[1;33m"
-            echo ""
-            fun_stopbad
-            echo ""
-            # Mensaje de éxito
-            echo -e "\033[1;32mCHECKUSER(CONECTA4G) DESACTIVADO CON ÉXITO!\033[1;33m"
-            sleep 1
-            fun_initcheck
-        else
-            clear
-            # Encabezado de activación
-            echo -e "\E[44;1;37m           ACTIVACIÓN DE CHECKUSER(CONECTA4G)           \E[0m"
-            echo ""
-            # Solicitud de puerto
-            echo -ne "\033[1;32m¿QUÉ PUERTO DESEA UTILIZAR \033[1;33m?\033[1;37m: "
-            read porta
-            [[ $porta != ?(+|-)+([0-9]) ]] && {
-                echo ""
-                # Puerto inválido
-                echo -e "\033[1;31m¡Puerto inválido!"
-                sleep 3
-                clear
-                fun_initcheck
-            }
-            verif_ptrs $porta
-
-            fun_udpon() {
-                screen -dmS 4gcheck python3 /etc/SSHPlus/4gcheck.py $porta
-                [[ $(grep -wc "4gcheck.py" /etc/autostart) = '0' ]] && {
-                    echo -e "netstat -tlpn | grep -w $porta > /dev/null || {  screen -r -S 'ws' -X quit;  screen -dmS checkuser python3 /etc/SSHPlus/4gcheck.py $porta; }" >>/etc/autostart
-                } || {
-                    sed -i '/check.py/d' /etc/autostart
-                    echo -e "netstat -tlpn | grep -w $porta > /dev/null || {  screen -r -S 'ws' -X quit;  screen -dmS checkuser python3 /etc/SSHPlus/4gcheck.py $porta; }" >>/etc/autostart
-                }
+                sed -i '/screen -dmS 4gcheck /d; /screen -dmS checkuser python3 .*4gcheck\.py/d' /etc/autostart
+                printf "netstat -tlpn | grep -w %s > /dev/null || screen -dmS 4gcheck python3 %s %s\n" \
+                    "$porta" "$handler" "$porta" >> /etc/autostart
                 sleep 1
             }
             echo ""
@@ -235,7 +198,13 @@ fun_initcheck() {
 
     elif [[ "$resposta" = '3' ]]; then
         # Llamar al script checkuserMenu.sh
-        bash /root/checkuser/checkuserMenu.sh # Substitua pelo caminho correto -> Sustituya por la ruta correcta
+        if [[ -f /root/checkuser/checkuserMenu.sh ]]; then
+            bash /root/checkuser/checkuserMenu.sh
+        else
+            printf '%s\n' 'Conecta5G requiere el complemento externo checkuserMenu.sh.' >&2
+            read -r -p 'Enter para volver.' _
+            fun_initcheck
+        fi
 
 
     elif [[ "$resposta" = '0' ]]; then
@@ -253,95 +222,10 @@ fun_initcheck() {
     fi
 }
 
-inst_depedencias() {
-    # Verificar si pip3 está instalado
-    if ! [ -x "$(command -v pip3)" ]; then
-        echo 'Error: pip3 no está instalado.' >&2 # não está instalado -> no está instalado
-        echo 'Instale pip3 y ejecute el script nuevamente.' >&2 # Instale pip3 e execute o script novamente -> Instale pip3 y ejecute el script nuevamente
-
-        if ! apt-get install -y python3-pip; then
-            echo 'Error al instalar pip3' >&2 # Erro ao instalar pip3 -> Error al instalar pip3
-            exit 1
-        else
-            echo 'Instalado pip3 con éxito' # Instalado pip3 com sucesso -> Instalado pip3 con éxito
-        fi
-    fi
-
-    # instalar flask
-    pip3 install flask >/dev/null 2>&1
-
-    # instalar python3
-    apt install python3
-
-    # descargar check.py
-    [[ -e "/etc/SSHPlus/check.py" ]] && {
-        sleep 0.1
-    } || {
-        cd $HOME
-        wget https://raw.githubusercontent.com/modderajuda/Sshplus25/main/M/check.py -o /dev/null
-        mv -f $HOME/check.py /etc/SSHPlus/check.py
-    }
-
-    [[ -e "/etc/SSHPlus/4gcheck.py" ]] && {
-        sleep 0.1
-    } || {
-        cd $HOME
-        wget https://raw.githubusercontent.com/modderajuda/Sshplus25/main/M/4gcheck.py -o /dev/null
-        mv -f $HOME/4gcheck.py /etc/SSHPlus/4gcheck.py
-    }
-
-    [[ -e "/bin/check" ]] && {
-        sleep 0.1
-    } || {
-        cd $HOME
-        wget https://raw.githubusercontent.com/modderajuda/Sshplus25/main/M/check -o /dev/null
-        mv -f $HOME/check /bin/check
-        chmod 777 /bin/check
-    }
-
-    [[ -e "/root/checkuser/checkuserMenu.sh" ]] && {
-        sleep 0.1
-    } || {
-        cd $HOME
-        sudo kill -9 $(lsof -t -i:5454)
-        pkill -9 -f "/root/checkuser/checkuser.py"
-        git clone https://github.com/modderajuda/checkuser.git
-        chmod +x /root/checkuser/checkuserMenu.sh
-        mv -f $HOME/checkuserMenu.sh /root/checkuser/checkuserMenu.sh
-        chmod 777 /root/checkuser/checkuserMenu.sh
-    }
-
-
-}
-
-
-[[ -e "/etc/SSHPlus/check.py" ]] && [[ -e "/etc/SSHPlus/4gcheck.py" ]] && [[ -e "/bin/check" ]] && {
+if [[ -f /etc/SSHPlus/check.py ]] && [[ -x /bin/check ]] &&
+    python3 -c 'import flask' >/dev/null 2>&1; then
     fun_initcheck
-} || {
-    clear
-    # Encabezado del instalador
-    echo -e "\E[44;1;37m          INSTALADOR CHECKUSER             \E[0m"
-    # Mensaje de advertencia
-    echo -e "\n\033[1;33m¡ESTÁS A PUNTO DE INSTALAR CHECKUSER!\033[0m" # VC ESTA PRESTES A INSTALAR O CHECKUSER -> ESTÁS A PUNTO DE INSTALAR CHECKUSER
-    echo ""
-    # Solicitud de confirmación
-    echo -ne "\033[1;32m¿DESEAS CONTINUAR \033[1;31m? \033[1;33m[s/n]:\033[1;37m " # DESEJA CONTINUAR -> ¿DESEAS CONTINUAR
-    read resposta
-    [[ "$resposta" = 's' ]] && {
-        clear
-        # Encabezado de instalación
-        echo -e "\E[41;1;37m             INSTALANDO CHECKUSER...              \E[0m"
-        echo ""
-        fun_bar 'inst_depedencias'
-        # Éxito de instalación
-        echo -e "\033[1;32mCHECKUSER INSTALADO\033[1;33m"
-        sleep 3
-        fun_initcheck
-    } || {
-        # Volviendo
-        echo -e "\n\033[1;31mVolviendo...\033[0m"
-        sleep 2
-        clear
-        menu
-    }
-}
+else
+    printf '%s\n' 'CheckUser requiere los módulos locales de SSH PLUS y el paquete python3-flask.' >&2
+    exit 1
+fi
